@@ -21,6 +21,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
     <TargetName>RMNOCASE_surrogate</TargetName>
+    <OutDir>$(ProjectDir)out\windows\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)out\windows\obj\$(Platform)\$(Configuration)\</IntDir>
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
   <ItemDefinitionGroup>

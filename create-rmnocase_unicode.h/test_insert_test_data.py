@@ -12,6 +12,9 @@ import insert_test_data
 import query_sorted_data
 
 
+EXPERIMENTS = Path(__file__).resolve().parent / "experiments"
+
+
 class InsertTestDataTests(unittest.TestCase):
     def test_rmnocase_comparison(self):
         compare = insert_test_data.rmnocase
@@ -104,7 +107,7 @@ class InsertTestDataTests(unittest.TestCase):
                 self.assertEqual(insert_test_data.rmnocase(right, left), -expected)
 
     def test_rootsmagic_seeded_pairs(self):
-        fixture = Path(__file__).with_name("rmnocase_seeded_observations.json")
+        fixture = EXPERIMENTS / "rmnocase-seeded-original-observations.json"
         with fixture.open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
         self.assertEqual(len(pairs), 1024)
@@ -114,7 +117,7 @@ class InsertTestDataTests(unittest.TestCase):
                 self.assertEqual(insert_test_data.rmnocase(right, left), -expected)
 
     def test_rootsmagic_language_pairs(self):
-        fixture = Path(__file__).with_name("rmnocase-language-observations.json")
+        fixture = EXPERIMENTS / "rmnocase-language-observations.json"
         with fixture.open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
         self.assertEqual(len(pairs), 34776)
@@ -128,8 +131,11 @@ class InsertTestDataTests(unittest.TestCase):
         for filename, count in (
             ("rmnocase-extended-observations.json", 79148),
             ("rmnocase-arabic-probe-observations.json", 100),
+            ("rmnocase-seeded-observations.json", 1024),
+            ("rmnocase-remaining-observations.json", 67227),
+            ("rmnocase-remaining-probe-observations.json", 1642),
         ):
-            with Path(__file__).with_name(filename).open(encoding="utf-8") as file:
+            with (EXPERIMENTS / filename).open(encoding="utf-8") as file:
                 pairs = json.load(file)["pairs"]
             self.assertEqual(len(pairs), count)
             for index, (group, kind, left, right, expected) in enumerate(pairs):

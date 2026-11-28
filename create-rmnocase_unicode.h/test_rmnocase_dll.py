@@ -1,6 +1,7 @@
 import json
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 import unicodedata
@@ -12,18 +13,25 @@ import insert_test_data
 
 
 FOLDER = Path(__file__).resolve().parent
-DLL = FOLDER / "x64" / "Release" / "RMNOCASE_surrogate.dll"
+ROOT = FOLDER.parent
+EXPERIMENTS = FOLDER / "experiments"
+if sys.platform == "win32":
+    EXTENSION = ROOT / "out" / "windows" / "x64" / "Release" / "RMNOCASE_surrogate.dll"
+elif sys.platform == "linux":
+    EXTENSION = ROOT / "out" / "linux" / "RMNOCASE_surrogate.so"
+elif sys.platform == "darwin":
+    EXTENSION = ROOT / "out" / "macos" / "rmnocase.dylib"
+else:
+    raise RuntimeError(f"Unsupported test platform: {sys.platform}")
 
 
 class RMNOCASEExtensionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if unicodedata.unidata_version != "17.0.0":
-            raise RuntimeError("The DLL comparison tests require Python Unicode 17.0.0")
         cls.db = sqlite3.connect(":memory:")
         cls.db.enable_load_extension(True)
         try:
-            cls.db.load_extension(str(DLL))
+            cls.db.load_extension(str(EXTENSION))
         finally:
             cls.db.enable_load_extension(False)
 
@@ -38,7 +46,7 @@ class RMNOCASEExtensionTests(unittest.TestCase):
         ).fetchone()[0]
 
     def test_recorded_rootsmagic_comparisons(self):
-        with (FOLDER / "rmnocase_seeded_observations.json").open(encoding="utf-8") as file:
+        with (EXPERIMENTS / "rmnocase-seeded-original-observations.json").open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
         self.assertEqual(len(pairs), 1024)
         for a, b, expected in pairs:
@@ -47,7 +55,7 @@ class RMNOCASEExtensionTests(unittest.TestCase):
                 self.assertEqual(self.compare(b, a), -expected)
 
     def test_recorded_language_comparisons(self):
-        with (FOLDER / "rmnocase-language-observations.json").open(encoding="utf-8") as file:
+        with (EXPERIMENTS / "rmnocase-language-observations.json").open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
         self.assertEqual(len(pairs), 34776)
         for index, (group, kind, a, b, expected) in enumerate(pairs):
@@ -60,8 +68,11 @@ class RMNOCASEExtensionTests(unittest.TestCase):
         for filename, count in (
             ("rmnocase-extended-observations.json", 79148),
             ("rmnocase-arabic-probe-observations.json", 100),
+            ("rmnocase-seeded-observations.json", 1024),
+            ("rmnocase-remaining-observations.json", 67227),
+            ("rmnocase-remaining-probe-observations.json", 1642),
         ):
-            with (FOLDER / filename).open(encoding="utf-8") as file:
+            with (EXPERIMENTS / filename).open(encoding="utf-8") as file:
                 pairs = json.load(file)["pairs"]
             self.assertEqual(len(pairs), count)
             for index, (group, kind, a, b, expected) in enumerate(pairs):
@@ -70,6 +81,8 @@ class RMNOCASEExtensionTests(unittest.TestCase):
                     self.assertEqual(self.compare(prefix + a, prefix + b), expected)
                     self.assertEqual(self.compare(prefix + b, prefix + a), -expected)
 
+    @unittest.skipUnless(unicodedata.unidata_version == "17.0.0",
+                         "Python comparator requires Unicode 17.0.0")
     def test_normalization_and_utf8_boundaries(self):
         strings = [
             "", "a", "A", "café", "CAFE", "e\u0301", "é",
@@ -88,11 +101,32 @@ class RMNOCASEExtensionTests(unittest.TestCase):
                 with self.subTest(a=a, b=b):
                     self.assertEqual(self.compare(a, b), insert_test_data.rmnocase(a, b))
 
+    def test_sqlite_index_with_unicode(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.enable_load_extension(True)
+            try:
+                db.load_extension(str(EXTENSION))
+            finally:
+                db.enable_load_extension(False)
+            db.execute("CREATE TABLE names (name TEXT COLLATE RMNOCASE)")
+            db.execute("CREATE INDEX names_order ON names(name)")
+            values = ("é", "F", "a", "A", "b", "e", "\0", "😀")
+            db.executemany("INSERT INTO names VALUES (?)", [(value,) for value in values])
+            actual = db.execute(
+                "SELECT name FROM names INDEXED BY names_order ORDER BY name"
+            ).fetchall()
+            self.assertEqual(
+                [row[0] for row in actual], ["\0", "a", "A", "b", "é", "e", "F", "😀"]
+            )
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+
+    @unittest.skipUnless(unicodedata.unidata_version == "17.0.0",
+                         "Python comparator requires Unicode 17.0.0")
     def test_sqlite_index_uses_extension_order(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.enable_load_extension(True)
             try:
-                db.load_extension(str(DLL))
+                db.load_extension(str(EXTENSION))
             finally:
                 db.enable_load_extension(False)
             db.execute("CREATE TABLE places (id INTEGER PRIMARY KEY, name TEXT COLLATE RMNOCASE)")
@@ -122,8 +156,8 @@ class RMNOCASEExtensionTests(unittest.TestCase):
 
     def test_extension_can_be_loaded_under_another_filename(self):
         with tempfile.TemporaryDirectory(dir=FOLDER) as directory:
-            copy = Path(directory) / "renamed.dll"
-            shutil.copyfile(DLL, copy)
+            copy = Path(directory) / ("renamed" + EXTENSION.suffix)
+            shutil.copyfile(EXTENSION, copy)
             with closing(sqlite3.connect(":memory:")) as db:
                 try:
                     db.enable_load_extension(True)

@@ -173,13 +173,33 @@ TEST_DATA = [
     "floor",  # regular fl
 ]
 
-# RootsMagic 12 left these capital letters unchanged in the language probes.
+# RootsMagic left these capital letters unchanged in the recorded probes.
 ROOTSMAGIC_CASEFOLD_IDENTITY = frozenset(
     "\u1c89\ua7cb\ua7cc\ua7ce\ua7d2\ua7d4\ua7da\ua7dc"
-)
+).union(map(chr, range(0x10D50, 0x10D66)), map(chr, range(0x16EA0, 0x16EB9)))
 
 # RootsMagic retained these marks and did not reorder them with adjacent marks.
-ROOTSMAGIC_MARK_BOUNDARIES = frozenset("\u0897\U00010efa\U00010efb\U00010efc")
+ROOTSMAGIC_MARK_BOUNDARIES = frozenset(
+    "\u0897\U00010efa\U00010efb\U00010efc"
+    "\U000113ce\U000113cf\U000113d0\U000113d2\U000113e1\U000113e2"
+    "\U00011b60\U00011b62\U00011b63\U00011b64\U00011b66\U00011f5a"
+    "\U0001612d\U0001612e\U0001612f\U0001e5ee\U0001e5ef"
+    "\U0001e6e3\U0001e6e6\U0001e6ee\U0001e6ef\U0001e6f5"
+).union(
+    *(map(chr, range(start, end)) for start, end in (
+        (0x1ACF, 0x1ADE), (0x1AE0, 0x1AEC), (0x10D69, 0x10D6E),
+        (0x113BB, 0x113C1), (0x1611E, 0x1612A),
+    ))
+)
+
+# RootsMagic did not decompose these characters in the recorded probes.
+ROOTSMAGIC_NFD_IDENTITY = frozenset(
+    "\U000105c9\U000105e4\U00011383\U00011385\U0001138e\U00011391"
+    "\U000113c5\U000113c7\U000113c8"
+).union(map(chr, range(0x16121, 0x16129)), map(chr, range(0x16D68, 0x16D6B)))
+
+# RootsMagic ignored this spacing mark in the recorded probes.
+ROOTSMAGIC_EXTRA_NONSPACING = frozenset("\U0001171e")
 
 
 def rmnocase_key(value):
@@ -191,14 +211,16 @@ def rmnocase_key(value):
     segments = []
     start = 0
     for index, char in enumerate(folded):
-        if char in ROOTSMAGIC_MARK_BOUNDARIES:
+        if char in ROOTSMAGIC_MARK_BOUNDARIES or char in ROOTSMAGIC_NFD_IDENTITY:
             segments.append(unicodedata.normalize("NFD", folded[start:index]))
             segments.append(char)
             start = index + 1
     segments.append(unicodedata.normalize("NFD", folded[start:]))
     return "".join(
         char for segment in segments for char in segment
-        if char in ROOTSMAGIC_MARK_BOUNDARIES or unicodedata.category(char) != "Mn"
+        if char in ROOTSMAGIC_MARK_BOUNDARIES or (
+            unicodedata.category(char) != "Mn" and char not in ROOTSMAGIC_EXTRA_NONSPACING
+        )
     )
 
 

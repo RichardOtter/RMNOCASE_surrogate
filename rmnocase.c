@@ -1,6 +1,15 @@
+#include <stddef.h>
 #include <stdint.h>
 #include "sqlite3ext.h"
 SQLITE_EXTENSION_INIT1
+
+#if defined(_WIN32)
+#define RMNOCASE_EXPORT __declspec(dllexport)
+#elif defined(__GNUC__)
+#define RMNOCASE_EXPORT __attribute__((visibility("default")))
+#else
+#define RMNOCASE_EXPORT
+#endif
 
 typedef struct {
     uint32_t codepoint;
@@ -246,7 +255,7 @@ static int compare(void *context, int a_length, const void *a,
     }
 }
 
-__declspec(dllexport)
+RMNOCASE_EXPORT
 int sqlite3_rmnocase_init(sqlite3 *db, char **error,
                           const sqlite3_api_routines *api)
 {
@@ -259,7 +268,7 @@ int sqlite3_rmnocase_init(sqlite3 *db, char **error,
     return sqlite3_create_collation(db, "RMNOCASE", SQLITE_UTF8, 0, compare);
 }
 
-__declspec(dllexport)
+RMNOCASE_EXPORT
 int sqlite3_extension_init(sqlite3 *db, char **error,
                            const sqlite3_api_routines *api)
 {

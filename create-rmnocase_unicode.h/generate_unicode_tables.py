@@ -3,11 +3,16 @@
 import unicodedata
 from pathlib import Path
 
-from insert_test_data import ROOTSMAGIC_CASEFOLD_IDENTITY, ROOTSMAGIC_MARK_BOUNDARIES
+from insert_test_data import (
+    ROOTSMAGIC_CASEFOLD_IDENTITY,
+    ROOTSMAGIC_EXTRA_NONSPACING,
+    ROOTSMAGIC_MARK_BOUNDARIES,
+    ROOTSMAGIC_NFD_IDENTITY,
+)
 
 
 UNICODE_VERSION = "17.0.0"
-OUTPUT = Path(__file__).with_name("rmnocase_unicode.h")
+OUTPUT = Path(__file__).resolve().parent.parent / "rmnocase_unicode.h"
 
 
 def main():
@@ -25,12 +30,17 @@ def main():
             continue
         char = chr(codepoint)
         folded = char if char in ROOTSMAGIC_CASEFOLD_IDENTITY else char.casefold()
-        normalized = unicodedata.normalize("NFD", folded)
+        normalized = (
+            folded if char in ROOTSMAGIC_NFD_IDENTITY or char in ROOTSMAGIC_MARK_BOUNDARIES
+            else unicodedata.normalize("NFD", folded)
+        )
         if normalized != char:
             mappings.append((codepoint, len(values), len(normalized)))
             values.extend(map(ord, normalized))
         combining = 0 if char in ROOTSMAGIC_MARK_BOUNDARIES else unicodedata.combining(char)
-        nonspacing = char not in ROOTSMAGIC_MARK_BOUNDARIES and unicodedata.category(char) == "Mn"
+        nonspacing = char not in ROOTSMAGIC_MARK_BOUNDARIES and (
+            unicodedata.category(char) == "Mn" or char in ROOTSMAGIC_EXTRA_NONSPACING
+        )
         if combining or nonspacing:
             properties.append((codepoint, combining, int(nonspacing)))
 
