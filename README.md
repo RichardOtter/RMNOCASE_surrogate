@@ -72,7 +72,7 @@ malformed text must be rejected.
 
 ### What has been tested?
 
-Across the recorded rounds, all **159,866 assigned Unicode 17 characters
+Across the combined corpus, all **159,866 assigned Unicode 17 characters
 excluding private-use characters** appeared in at least one compared string.
 This does not mean every pair or every combination was tested. Private-use
 characters were not included in that coverage target.
