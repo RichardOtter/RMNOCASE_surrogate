@@ -1,8 +1,9 @@
 # RMNOCASE surrogate
 
 This project provides a SQLite extension that registers a collation named
-`RMNOCASE`. It approximates the private collation used by RootsMagic for name
-fields; it is **not** the RootsMagic implementation.
+`RMNOCASE`. It approximates the private collation used by RootsMagic in 
+RootsMagic v12.1.3 x64 Windows for name fields; it is **not** the
+RootsMagic implementation.
 
 The surrogate has been compared with indexes rebuilt by RootsMagic for many
 Unicode characters and strings. It is not proven identical for all strings,

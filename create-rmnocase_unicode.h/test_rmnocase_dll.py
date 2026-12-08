@@ -20,7 +20,7 @@ if sys.platform == "win32":
 elif sys.platform == "linux":
     EXTENSION = ROOT / "out" / "linux" / "RMNOCASE_surrogate.so"
 elif sys.platform == "darwin":
-    EXTENSION = ROOT / "out" / "macos" / "rmnocase.dylib"
+    EXTENSION = ROOT / "out" / "macos" / "RMNOCASE_surrogate.dylib"
 else:
     raise RuntimeError(f"Unsupported test platform: {sys.platform}")
 
