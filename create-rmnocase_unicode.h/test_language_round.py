@@ -11,51 +11,42 @@ import language_round
 
 
 class LanguageRoundTests(unittest.TestCase):
-    def test_remaining_cases_cover_every_selected_character(self):
-        chars = language_round.remaining_characters()
-        self.assertEqual(len(chars), 52914)
-        cases = language_round.make_cases({"REMAINING": chars}, include_examples=False)
-        represented = {char for _, _, a, b in cases for char in a + b}
-        self.assertTrue(set(chars) <= represented)
-        self.assertIn("\0", chars)
-        self.assertNotIn("\ue000", chars)
-        self.assertNotIn("a", chars)
-        self.assertTrue(all(group == "REMAINING" for group, _, _, _ in cases))
+    def test_all_at_once_replays_the_saved_plan_without_duplicate_pairs(self):
+        with language_round.PLAN.open(encoding="utf-8") as file:
+            plan = json.load(file)
+        cases = language_round.all_at_once_cases()
+        self.assertEqual(len(cases), 183596)
+        self.assertEqual(cases, plan["cases"])
+        self.assertEqual(len({(a, b) for _, _, a, b in cases}), len(cases))
 
-    def test_remaining_probe_preserves_mismatches_and_tests_context(self):
-        pairs = [
-            ["REMAINING", "unmarked", "\u1acf", "", 0],
-            ["REMAINING", "adjacent", "a", "b", -1],
-        ]
+    def test_prepare_reuses_saved_plan_without_overwriting_it(self):
+        cases = [["LATIN", "example", "Müller", "muller"]]
         with tempfile.TemporaryDirectory(dir=language_round.FOLDER) as directory:
-            fixture = Path(directory) / "observations.json"
-            fixture.write_text(json.dumps({"pairs": pairs}), encoding="utf-8")
-            with patch.object(language_round, "REMAINING_OBSERVATIONS", fixture):
-                cases = language_round.remaining_probe_cases()
-        self.assertIn(["REMAINING_PROBE", "original", "\u1acf", ""], cases)
-        self.assertIn(["REMAINING_PROBE", "base", "a\u1acf", "a"], cases)
-        self.assertIn(["REMAINING_PROBE", "mark_reorder", "a\u1acf\u1715",
-                       "a\u1715\u1acf"], cases)
-        self.assertNotIn(["REMAINING_PROBE", "original", "a", "b"], cases)
-
-    def test_seeded_replay_preserves_all_recorded_inputs(self):
-        with language_round.SEEDED_INPUTS.open(encoding="utf-8") as file:
-            pairs = json.load(file)["pairs"]
-        cases = language_round.seeded_replay_cases()
-        self.assertEqual(len(cases), 1024)
-        self.assertEqual([(a, b) for _, _, a, b in cases],
-                         [(a, b) for a, b, _ in pairs])
-
-    def test_extended_cases_cover_supplementary_cjk_and_script_marks(self):
-        cases = language_round.extended_cases()
-        ideographs = {
-            char
-            for group, _, a, b in cases if group == "CJK_SUPPLEMENTARY"
-            for char in (a, b)
-        }
-        self.assertEqual(len(ideographs), 74400)
-        self.assertIn(["HEBREW", "unmarked", "\u05b0", ""], cases)
-        self.assertIn(["ARABIC", "unmarked", "\u064e", ""], cases)
+            folder = Path(directory)
+            source = folder / "source.rmtree"
+            plan = folder / "plan.json"
+            with contextlib.closing(sqlite3.connect(source)) as conn:
+                conn.create_collation("RMNOCASE", language_round.rmnocase)
+                conn.execute(
+                    "CREATE TABLE PlaceTable (PlaceID INTEGER PRIMARY KEY, "
+                    "PlaceType INTEGER, Name TEXT COLLATE RMNOCASE, Abbrev TEXT, "
+                    "Normalized TEXT, Latitude INTEGER, Longitude INTEGER, "
+                    "LatLongExact INTEGER, MasterID INTEGER, Note TEXT, "
+                    "Reverse TEXT COLLATE RMNOCASE, fsID INTEGER, anID INTEGER, "
+                    "UTCModDate FLOAT)"
+                )
+                conn.execute("CREATE INDEX idxPlaceName ON PlaceTable(Name)")
+            with contextlib.redirect_stdout(io.StringIO()):
+                language_round.prepare(
+                    cases, source=source, database=folder / "first.rmtree",
+                    plan_path=plan, observations_path=folder / "first.json",
+                )
+                saved_plan = plan.read_bytes()
+                language_round.prepare(
+                    cases, source=source, database=folder / "second.rmtree",
+                    plan_path=plan, observations_path=folder / "second.json",
+                )
+                self.assertEqual(plan.read_bytes(), saved_plan)
 
     def test_round_requires_rebuild_and_preserves_source(self):
         cases = [

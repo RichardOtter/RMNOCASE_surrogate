@@ -207,21 +207,87 @@ header and extension sources remain in the repository root.
 
 ### How the investigation works
 
-The files in [experiments](./create-rmnocase_unicode.h/experiments/) contain saved plans and
-observations. Plans specify comparison inputs and database row IDs;
-observations record the outcomes read from a RootsMagic-rebuilt index.
-Disposable `.rmtree` databases are Git-ignored and are not be present in a
-checkout. Keep the saved plans and observations even if a database is
-recreated: a recreated database is not necessarily a byte-for-byte copy.
+The [experiments](./create-rmnocase_unicode.h/experiments/) directory contains
+the combined plan and observations. The plan specifies comparison inputs and
+database row IDs; observations record the outcomes read from a
+RootsMagic-rebuilt index. Disposable `.rmtree` databases are Git-ignored and
+are not included in a checkout. Keep the saved plan and observations even if
+a database is recreated: a recreated database is not necessarily a
+byte-for-byte copy.
 The initial database used to hold the plan data and reindex using RMNOCASE was
 an empty file created RM v12.1.3 and RM v12.1.3 was used to do the reindexing.
 
-The rounds have separate records, but they overlap: the seeded round tests
-varied mixed strings, the language round focuses on European and
-Japanese-related characters, the extended round adds supplementary CJK and
-other scripts, and the Arabic and remaining-character probes investigate
-discrepancies. The original seeded observations have no original plan; the
-seeded plan is a later replay of those recorded inputs.
+#### Run the saved corpus in one pass
+
+The saved plan contains 183,596 distinct directional comparisons (734,384
+test rows plus four control rows) in one disposable database. This is a
+replay of the recorded corpus, not a claim that every possible string has
+been tested. Python with Unicode 17.0.0 and the empty RootsMagic database
+above are required.
+
+From the repository root, prepare the combined experiment:
+
+```powershell
+python create-rmnocase_unicode.h\language_round.py prepare
+```
+
+Open `create-rmnocase_unicode.h\experiments\rmnocase-all-at-once-tests.rmtree`
+in RootsMagic and run **Tools > Rebuild indexes** once. Close RootsMagic, then
+read the rebuilt index and record the results:
+
+```powershell
+python create-rmnocase_unicode.h\language_round.py analyze
+```
+
+The combined plan and observations are saved beside the database as
+`rmnocase-all-at-once-plan.json` and
+`rmnocase-all-at-once-observations.json`. Preparation reuses the saved plan
+without changing it and refuses to overwrite an existing database or
+observations file. The manual RootsMagic rebuild is essential: it is the
+source of the observed ordering.
+The current combined replay passed its rebuild control; all 183,596 observed
+comparisons agree with the current Python approximation, with zero
+mismatches.
+
+#### From observations to a DLL
+
+The DLL build is a separate, explicit pipeline; the RootsMagic observation
+files are evidence and regression inputs, not generated-code inputs:
+
+1. Review mismatches printed by `analyze`. If evidence supports a change,
+   encode the behavior in the exception sets and comparator in
+   [insert_test_data.py](./create-rmnocase_unicode.h/insert_test_data.py).
+   This is a human-reviewed step; observations are not automatically
+   translated into collation rules.
+2. With Python using Unicode 17.0.0, regenerate the checked-in
+   [rmnocase_unicode.h](./rmnocase_unicode.h):
+
+   ```powershell
+   python create-rmnocase_unicode.h\generate_unicode_tables.py
+   ```
+
+3. Compile [rmnocase.c](./rmnocase.c), the generated header, bundled SQLite
+   headers, and [rmnocase.rc](./rmnocase.rc) into the Windows DLL:
+
+   ```cmd
+   msbuild RMNOCASE_surrogate.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64
+   ```
+
+   The DLL is written to
+   `out\windows\x64\Release\RMNOCASE_surrogate.dll`. This build consumes the
+   existing generated header; it does not regenerate it.
+4. Verify the built DLL and Python comparator against the recorded
+   observations:
+
+   ```powershell
+   python -m unittest discover -s create-rmnocase_unicode.h -p 'test_*.py'
+   ```
+
+If no collation rules changed, skip header generation; rebuild and test the
+existing source as needed. Only the compiled C extension and its generated
+header are needed at runtime; Python and the experiment files are not.
+
+#### Comparison method
 
 For each comparison, the experiment inserts A, B, B, A with a common prefix
 and ascending row IDs. Equal values remain in row-ID order; otherwise A and B
@@ -229,55 +295,20 @@ form separate groups. A deliberately reversed control confirms that
 RootsMagic rebuilt the index. The analysis verifies the index scan and test
 row contents before recording results.
 
-The initial prediction was the **Python approximation**, not RootsMagic.
-RootsMagic's results were obtained by rebuilding the disposable database's
-index and reading that index. The approximation was refined between rounds:
-
-| Round | Comparisons | Differences before corrections | After corrections |
-| --- | ---: | ---: | ---: |
-| Original seeded | 1,024 | 0 | 0 |
-| European and Japanese language | 34,776 | 18 | 0 |
-| Extended characters | 79,148 | 10 | 0 |
-| Arabic mark probe | 100 | 44 | 0 |
-| Seeded replay | 1,024 | 0 | 0 |
-| Remaining assigned characters | 67,227 | 268 | 0 |
-| Remaining-character follow-up probe | 1,642 | 1,219 | 0 |
-
-The Arabic probe's initial count was reconstructed using the historical
-pre-correction comparator and Python 3.15.2.
-Probe comparisons overlap their parent rounds. Agreement on these cases
-does not establish equivalence for all strings.
-
-[language_round.py](./create-rmnocase_unicode.h/language_round.py) prepares and analyzes experiments.
-For example, `python create-rmnocase_unicode.h\language_round.py prepare --remaining` prepares the
-remaining-character round, and `python create-rmnocase_unicode.h\language_round.py analyze --remaining`
-reads it after RootsMagic rebuilds the indexes. Preparation requires the
-valid empty RootsMagic database named `RM_12.0.0-win64 New-empty.rmtree` in
-`create-rmnocase_unicode.h`. The script refuses to overwrite an existing
-database, plan, or observations. Saved plans are authoritative: regenerating
-a selection after changing the approximation can produce different cases.
+The initial prediction is the **Python approximation**, not RootsMagic.
+RootsMagic's results come from rebuilding the disposable database's index
+and reading its order. Mismatches are reviewed and any supported corrections
+are encoded manually in the approximation; the saved observations are
+regression inputs, not automatic collation rules.
 
 The project is distributed under the [MIT license](./LICENSE.txt).
 
 ## How `rmnocase_unicode.h` was created
 
-1. **Start with a Python prediction.** [insert_test_data.py](./create-rmnocase_unicode.h/insert_test_data.py)
-   approximates ordering using Unicode case folding, NFD decomposition,
-   nonspacing-mark removal, and exceptions learned in earlier rounds. Python
-   3.15.2 with Unicode 17.0.0 data was used for the recent experiments.
-2. **Prepare test inputs.** Experiment scripts create a plan and a disposable
-   RootsMagic database containing the selected comparison pairs. The plan
-   records the inputs and their row IDs.
-3. **Observe RootsMagic.** RootsMagic rebuilds the disposable database's
-   indexes. The analysis script verifies the control and reads the existing
-   index order to save the observations.
-4. **Compare and investigate.** The observed outcomes are compared with the
-   Python approximation's predictions for the plan's inputs. Follow-up probes
-   test differences in context. Supported corrections are manually encoded in
-   [insert_test_data.py](./create-rmnocase_unicode.h/insert_test_data.py); they are shared across
-   rounds. The observations are regression-test inputs, **not** direct inputs
-   to the header generator or DLL build.
-5. **Generate the header.** With Python using Unicode 17.0.0, run:
+1. **Maintain the approximation.** [insert_test_data.py](./create-rmnocase_unicode.h/insert_test_data.py)
+   defines case-fold, normalization, and mark exceptions based on the
+   combined RootsMagic observations.
+2. **Generate the header.** With Python using Unicode 17.0.0, run:
 
    ```powershell
    python create-rmnocase_unicode.h\generate_unicode_tables.py
@@ -291,7 +322,7 @@ The project is distributed under the [MIT license](./LICENSE.txt).
    exceptions, and records the mappings and mark properties needed by the C
    implementation. It writes [rmnocase_unicode.h](./rmnocase_unicode.h);
    do not edit the generated header by hand.
-6. **Build and verify.** Rebuild the extension and run the regression tests
+3. **Build and verify.** Rebuild the extension and run the regression tests
    described above. [rmnocase.c](./rmnocase.c) includes the generated tables
    in the DLL, so neither Python nor the observation files are needed at
    runtime.

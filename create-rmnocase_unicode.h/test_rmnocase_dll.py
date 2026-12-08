@@ -45,41 +45,15 @@ class RMNOCASEExtensionTests(unittest.TestCase):
             (a, b, a, b),
         ).fetchone()[0]
 
-    def test_recorded_rootsmagic_comparisons(self):
-        with (EXPERIMENTS / "rmnocase-seeded-original-observations.json").open(encoding="utf-8") as file:
+    def test_recorded_all_at_once_comparisons(self):
+        with (EXPERIMENTS / "rmnocase-all-at-once-observations.json").open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
-        self.assertEqual(len(pairs), 1024)
-        for a, b, expected in pairs:
-            with self.subTest(a=a, b=b):
-                self.assertEqual(self.compare(a, b), expected)
-                self.assertEqual(self.compare(b, a), -expected)
-
-    def test_recorded_language_comparisons(self):
-        with (EXPERIMENTS / "rmnocase-language-observations.json").open(encoding="utf-8") as file:
-            pairs = json.load(file)["pairs"]
-        self.assertEqual(len(pairs), 34776)
+        self.assertEqual(len(pairs), 183596)
         for index, (group, kind, a, b, expected) in enumerate(pairs):
             prefix = f"case{index:06d}/"
             with self.subTest(group=group, kind=kind, a=a, b=b):
                 self.assertEqual(self.compare(prefix + a, prefix + b), expected)
                 self.assertEqual(self.compare(prefix + b, prefix + a), -expected)
-
-    def test_recorded_extended_and_arabic_probe_comparisons(self):
-        for filename, count in (
-            ("rmnocase-extended-observations.json", 79148),
-            ("rmnocase-arabic-probe-observations.json", 100),
-            ("rmnocase-seeded-observations.json", 1024),
-            ("rmnocase-remaining-observations.json", 67227),
-            ("rmnocase-remaining-probe-observations.json", 1642),
-        ):
-            with (EXPERIMENTS / filename).open(encoding="utf-8") as file:
-                pairs = json.load(file)["pairs"]
-            self.assertEqual(len(pairs), count)
-            for index, (group, kind, a, b, expected) in enumerate(pairs):
-                prefix = f"case{index:06d}/"
-                with self.subTest(group=group, kind=kind, a=a, b=b):
-                    self.assertEqual(self.compare(prefix + a, prefix + b), expected)
-                    self.assertEqual(self.compare(prefix + b, prefix + a), -expected)
 
     @unittest.skipUnless(unicodedata.unidata_version == "17.0.0",
                          "Python comparator requires Unicode 17.0.0")

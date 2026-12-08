@@ -106,43 +106,16 @@ class InsertTestDataTests(unittest.TestCase):
                 self.assertEqual(insert_test_data.rmnocase(left, right), expected)
                 self.assertEqual(insert_test_data.rmnocase(right, left), -expected)
 
-    def test_rootsmagic_seeded_pairs(self):
-        fixture = EXPERIMENTS / "rmnocase-seeded-original-observations.json"
+    def test_rootsmagic_all_at_once_pairs(self):
+        fixture = EXPERIMENTS / "rmnocase-all-at-once-observations.json"
         with fixture.open(encoding="utf-8") as file:
             pairs = json.load(file)["pairs"]
-        self.assertEqual(len(pairs), 1024)
-        for left, right, expected in pairs:
-            with self.subTest(left=left, right=right):
-                self.assertEqual(insert_test_data.rmnocase(left, right), expected)
-                self.assertEqual(insert_test_data.rmnocase(right, left), -expected)
-
-    def test_rootsmagic_language_pairs(self):
-        fixture = EXPERIMENTS / "rmnocase-language-observations.json"
-        with fixture.open(encoding="utf-8") as file:
-            pairs = json.load(file)["pairs"]
-        self.assertEqual(len(pairs), 34776)
+        self.assertEqual(len(pairs), 183596)
         for index, (group, kind, left, right, expected) in enumerate(pairs):
             prefix = f"case{index:06d}/"
             with self.subTest(group=group, kind=kind, left=left, right=right):
                 self.assertEqual(insert_test_data.rmnocase(prefix + left, prefix + right), expected)
                 self.assertEqual(insert_test_data.rmnocase(prefix + right, prefix + left), -expected)
-
-    def test_rootsmagic_extended_and_arabic_probe_pairs(self):
-        for filename, count in (
-            ("rmnocase-extended-observations.json", 79148),
-            ("rmnocase-arabic-probe-observations.json", 100),
-            ("rmnocase-seeded-observations.json", 1024),
-            ("rmnocase-remaining-observations.json", 67227),
-            ("rmnocase-remaining-probe-observations.json", 1642),
-        ):
-            with (EXPERIMENTS / filename).open(encoding="utf-8") as file:
-                pairs = json.load(file)["pairs"]
-            self.assertEqual(len(pairs), count)
-            for index, (group, kind, left, right, expected) in enumerate(pairs):
-                prefix = f"case{index:06d}/"
-                with self.subTest(group=group, kind=kind, left=left, right=right):
-                    self.assertEqual(insert_test_data.rmnocase(prefix + left, prefix + right), expected)
-                    self.assertEqual(insert_test_data.rmnocase(prefix + right, prefix + left), -expected)
 
     def test_inserts_into_database_with_rmnocase_index(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
