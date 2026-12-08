@@ -19,9 +19,9 @@ RootsMagic versions, or platforms. The detailed history is in the
 
 On Linux, build `RMNOCASE_surrogate.so` from the current source with `make`; the
 resulting library has been tested on x86-64 Ubuntu under WSL. The Makefile
-also provides a macOS `rmnocase.dylib` target. A universal macOS 11.0+ library
-was cross-compiled using LLVM under WSL for Intel and Apple silicon; it has
-**not** been tested on macOS.
+also provides a macOS `RMNOCASE_surrogate.dylib` target. A universal macOS
+11.0+ library was cross-compiled using LLVM under WSL for Intel and Apple
+silicon; it has **not** been tested on macOS.
 
 The host must support SQLite extension loading, use SQLite 3.6.23 or later,
 and match the library's operating system and CPU architecture. The extension
@@ -127,9 +127,10 @@ make
 ```
 
 The Makefile builds `out/linux/RMNOCASE_surrogate.so` on Linux or
-`out/macos/rmnocase.dylib` on macOS.
+`out/macos/RMNOCASE_surrogate.dylib` on macOS.
 It uses the bundled SQLite headers and the existing generated Unicode header.
-`make clean` removes those two named build outputs.
+`make clean` removes those outputs and any obsolete lowercase-named macOS
+library.
 
 On Windows, the Linux build can also be run in WSL from the repository root:
 
@@ -166,15 +167,16 @@ for arch in x86_64 arm64; do
 
   ld64.lld-18 -dylib -arch "$arch" \
     -platform_version macos 11.0 11.0 \
-    -install_name @rpath/rmnocase.dylib \
+    -install_name @rpath/RMNOCASE_surrogate.dylib \
     -o "out/macos/$arch.dylib" "out/macos/$arch.o"
 done
 
 llvm-lipo-18 -create out/macos/x86_64.dylib out/macos/arm64.dylib \
-  -output out/macos/rmnocase.dylib
+  -output out/macos/RMNOCASE_surrogate.dylib
 ```
 
-The result is `out\macos\rmnocase.dylib`. It still needs testing on a Mac. `make` in WSL builds the Linux version, not the Mac version.
+The result is `out\macos\RMNOCASE_surrogate.dylib`. It still needs testing
+on a Mac. `make` in WSL builds the Linux version, not the Mac version.
 
 The macOS Makefile target has not been validated on macOS; building
 and testing it there is still required.

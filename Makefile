@@ -6,7 +6,7 @@ ifeq ($(UNAME_S),Linux)
 TARGET := out/linux/RMNOCASE_surrogate.so
 SHARED_FLAGS := -shared
 else ifeq ($(UNAME_S),Darwin)
-TARGET := out/macos/rmnocase.dylib
+TARGET := out/macos/RMNOCASE_surrogate.dylib
 SHARED_FLAGS := -dynamiclib
 else
 $(error Unsupported platform: $(UNAME_S))
@@ -18,4 +18,5 @@ $(TARGET): rmnocase.c rmnocase_unicode.h sqlite3ext.h sqlite3.h
 
 .PHONY: clean
 clean:
-	rm -f -- out/linux/RMNOCASE_surrogate.so out/macos/rmnocase.dylib
+	rm -f -- out/linux/RMNOCASE_surrogate.so \
+		out/macos/RMNOCASE_surrogate.dylib out/macos/rmnocase.dylib
